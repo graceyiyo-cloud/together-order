@@ -1,3 +1,5 @@
+import {splitOrderedItem} from './order-summary.js';
+
 const amountFormat = new Intl.NumberFormat('zh-TW');
 const amount = String.raw`(\d{1,3}(?:,\d{3})+|\d+)`;
 // Accepts "NT$ 320", "$320", "＄320", "320元", "320 元", with an optional "*2" / "x2" / "×2" / "+2" unit multiplier.
@@ -23,7 +25,7 @@ export function parseOrder(text) {
     }
     const match = line.match(priced);
     const label = match?.[1].trim().replace(/\s*[:：=＝-]$/u, '').trim();
-    if (!match || !label) throw Error('第 '+(index+2)+' 行無法辨識，請確認品名與金額，例如「411 XO小卷醬 NT$ 320」或「蜜汁魷魚片 540元*2」');
+    if (!match || !label) throw Error('第 '+(index+2)+' 行無法辨識，請確認品名與金額，例如「初乳蛋白羊乳（200 ml）$35 * 2」');
     const unit = Number((match[2] ?? match[3]).replaceAll(',', ''));
     const times = match[4] === undefined ? 1 : Number(match[4]);
     if (!times) throw Error('第 '+(index+2)+' 行的數量不可為 0');
@@ -39,9 +41,17 @@ export function parseOrder(text) {
     }
   }
   if (!items.length) throw Error('請在姓名下方貼上商品與金額');
-  if (stated !== undefined && stated !== total) throw Error('品項合計 NT$ '+amountFormat.format(total)+'，與貼上的總金額 NT$ '+amountFormat.format(stated)+' 不符');
+  if (stated !== undefined && stated !== total) throw Error('品項合計 $'+amountFormat.format(total)+'，與貼上的總金額 $'+amountFormat.format(stated)+' 不符');
   return {name,items,total};
 }
 export function formatOrder(order) {
-  return [order.name,...order.items.map(i=>i.name+' NT$ '+amountFormat.format(i.price)),'總金額 NT$ '+amountFormat.format(order.total)].join('\n');
+  const lines=order.items.map(item=>{
+    const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
+    const unit=item.price/quantity;
+    // Preserve a legacy line subtotal if there is no whole-dollar unit price
+    // or its quantity exceeds the paste form's multiplier range.
+    if (!Number.isInteger(unit) || quantity>999) return item.name+' $'+amountFormat.format(item.price);
+    return name+'$'+amountFormat.format(unit)+' * '+quantity;
+  });
+  return [order.name,...lines,'總金額 $'+amountFormat.format(order.total)].join('\n');
 }

@@ -1,6 +1,6 @@
 import {summarizeGroup,splitOrderedItem} from './order-summary.js';
 import {setMenu} from './menu-preview.js?v=menus1';
-import {parseOrder,formatOrder} from './paste-order.js';
+import {parseOrder,formatOrder} from './paste-order.js?v=unit-price1';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
   ? 'https://yi-qi-dian-can.graceyiyo.chatgpt.site/api/groups' : '/api/groups';
@@ -73,7 +73,7 @@ function showReceipt(group,summary) {
     cell.colSpan=3;cell.className='empty';tr.append(cell);rows.push(tr);
   }
   $('receipt-lines').replaceChildren(...rows);
-  $('receipt-total').textContent='NT$ '+formatMoney.format(summary.amount);
+  $('receipt-total').textContent='$'+formatMoney.format(summary.amount);
 }
 function setResults(summary) {
   summaryMode=summary;
@@ -163,7 +163,7 @@ function entryOrder(group,e) {
   if(e.pasted)return e.pasted;
   const items=group.items.flatMap((item,i)=>{
     const q=e.quantities[i];
-    return q?[{name:item.name+(q>1?'+'+q:''),price:q*item.price}]:[];
+    return q?[{name:item.name,quantity:q,price:q*item.price}]:[];
   });
   return {name:e.name,items,total:items.reduce((sum,item)=>sum+item.price,0)};
 }
@@ -202,7 +202,7 @@ function exportCsv(group) {
   const rows=[['姓名','品項','數量','小計','已付款','已取貨']];
   for(const e of group.entries){
     for(const item of entryOrder(group,e).items){
-      const {name,quantity}=splitOrderedItem(item.name);
+      const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
       rows.push([e.name,name,quantity,item.price,e.paid?'是':'',e.picked?'是':'']);
     }
   }
@@ -551,7 +551,7 @@ function previewPaste() {
   try {
     const order=parseOrder(text);
     const count=order.items.reduce((sum,item)=>sum+splitOrderedItem(item.name).quantity,0);
-    $('preview').textContent=order.name+' · '+count+' 件 · NT$ '+order.total.toLocaleString('zh-TW');
+    $('preview').textContent=order.name+' · '+count+' 件 · $'+formatMoney.format(order.total);
     $('send-paste').disabled=false;
   } catch(e){$('preview').textContent=e.message;}
 }
