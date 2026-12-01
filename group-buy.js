@@ -1,5 +1,5 @@
 import {summarizeGroup,splitOrderedItem} from './order-summary.js';
-import {setMenu} from './menu-preview.js';
+import {setMenu} from './menu-preview.js?v=menus1';
 import {parseOrder,formatOrder} from './paste-order.js';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
@@ -283,7 +283,7 @@ function showGroup(group,first) {
   $('title').textContent=group.title;
   $('detail-note').hidden=!group.notes?.trim();
   if ($('notes').textContent!==group.notes) $('notes').replaceChildren(linkedNote(group.notes));
-  setMenu(group.menu ? api+'?id='+group.id+'&menu=1&v='+group.revision : '');
+  setMenu(api+'?id='+group.id+'&v='+group.revision,menuNames(group));
   $('edit-group').href='#'+group.id+'/edit';
   if(first) {
     pasteId=crypto.randomUUID();
@@ -309,7 +309,7 @@ function showGroup(group,first) {
   $('stats').textContent=group.entries.length+' 筆接龍 · '+summary.count+' 件 · 共 '+formatMoney.format(summary.amount)+' 元'
     +(group.entries.length?' · 已付款 '+paid+'/'+group.entries.length+' · 已取貨 '+picked+'/'+group.entries.length:'');
   showReceipt(group,summary);
-  $('chain').replaceChildren(node('pre',headingText(group)),...group.entries.map(e=>{
+  $('chain').replaceChildren(...group.entries.map(e=>{
     const row=node('div',''),link=node('a','修改');
     row.className='entry';link.dataset.edit='';link.href='#'+group.id+'/entry/'+e.id;
     link.setAttribute('aria-label','修改 '+e.name+' 的接龍');
@@ -323,6 +323,7 @@ function showGroup(group,first) {
     marks.append(markButton(group,e,'paid','已付款'),markButton(group,e,'picked','已取貨'));
     row.append(text);if(open)row.append(link);row.append(marks);return row;
   }));
+  if(!group.entries.length)$('chain').textContent='目前沒有接龍。';
 }
 $('choices').oninput=totals;
 function showLoadError(error) {
@@ -376,6 +377,28 @@ async function refresh(first=false) {
     }
   } catch(e){if(token===generation)showLoadError(e);}
 }
+function menuNames(group) {
+  return group?.menus ?? (group?.menu ? ['菜單'] : []);
+}
+let pendingMenus=[];
+function renderPendingMenus() {
+  $('pending-menus').replaceChildren(...pendingMenus.map((file,i)=>{
+    const row=node('div','');row.className='menu-file-row';
+    const remove=node('button','移除');remove.type='button';
+    remove.setAttribute('aria-label','移除 '+file.name);
+    remove.onclick=()=>{pendingMenus.splice(i,1);renderPendingMenus();$('menu-files').focus();};
+    row.append(node('span',file.name),remove);
+    return row;
+  }));
+}
+$('menu-files').onchange=event=>{
+  const input=event.currentTarget;
+  const files=Array.from(input.files);
+  input.value='';
+  if(files.some(file=>file.size>8*1024*1024)){notice('每份菜單上限為 8 MB，請重新選擇檔案');return;}
+  pendingMenus.push(...files);
+  notice();renderPendingMenus();
+};
 function groupForm(group) {
   const form=$('create-form');
   editingGroup=!!group;
@@ -389,7 +412,16 @@ function groupForm(group) {
   $('save-group').textContent=group?'儲存團購':'開始收單';
   $('form-back').href=group?'#'+group.id:'#';
   $('form-back').textContent=group?'取消修改':'全部團購';
-  $('remove-menu-label').hidden=!group?.menu;
+  pendingMenus=[];renderPendingMenus();
+  $('existing-menus').replaceChildren(...menuNames(group).map((name,i)=>{
+    const row=node('div','');row.className='menu-file-row';
+    const label=node('label','移除');
+    const check=document.createElement('input');
+    check.type='checkbox';check.name='removeMenuIndex';check.value=String(i);
+    check.setAttribute('aria-label','移除 '+name);
+    label.prepend(check);row.append(node('span',name),label);
+    return row;
+  }));
   $('price-note').hidden=!group?.items.some(p=>!p.inactive);
   $('create').hidden=false;
 }
@@ -479,7 +511,7 @@ $('create-form').onsubmit=async event=>{
   event.preventDefault();
   const form=event.currentTarget, button=event.submitter, token=generation;
   const data=new FormData(form);data.set('deadline',getDeadline(form) ?? '');
-  if(data.get('menu')?.size>8*1024*1024){notice('菜單上限為 8 MB');return;}
+  for(const file of pendingMenus)data.append('menuFiles',file);
   const rows=[...$('products').children].filter(row=>row.querySelector('[name=product]').value.trim() || row.querySelector('[name=price]').value);
   if(rows.some(row=>!row.querySelector('[name=product]').value.trim() || row.querySelector('[name=price]').value==='')){notice('預設品項請同時填入品名和單價');return;}
   const items=rows.map(row=>({name:row.querySelector('[name=product]').value.trim(),price:Number(row.querySelector('[name=price]').value)}));

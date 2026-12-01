@@ -4,7 +4,8 @@ const panel = byId('menu-panel');
 const status = byId('menu-status');
 const content = byId('menu-content');
 const pages = byId('menu-pages');
-let source = '', active = null, ownerHash = '';
+const fileSelect = byId('menu-file-select');
+let source = '', groupURL = '', names = [], active = null, ownerHash = '';
 
 function release() {
   if (!active) return;
@@ -69,7 +70,7 @@ async function load() {
     if (blob.type.startsWith('image/')) {
       const img = new Image();
       view.objectURL = URL.createObjectURL(blob);
-      img.alt = '團購菜單';
+      img.alt = names[fileSelect.selectedIndex] || '團購菜單';
       img.src = view.objectURL;
       await img.decode();
       if (active !== view) return;
@@ -89,7 +90,13 @@ async function load() {
 }
 
 function sync() {
-  const open = !!source && ownerHash === location.hash && history.state?.menuFor === ownerHash;
+  const open = names.length>0 && ownerHash === location.hash && history.state?.menuFor === ownerHash;
+  const selected=history.state?.menuFile ?? 0;
+  const index=open && Number.isInteger(selected) && selected>=0 && selected<names.length ? selected : 0;
+  const url=names.length ? groupURL+'&menu='+(index+1) : '';
+  if (source!==url) release();
+  source=url;
+  fileSelect.selectedIndex=index;
   toggle.setAttribute('aria-expanded',String(open));
   toggle.textContent = open ? '收合菜單' : '展開菜單';
   panel.hidden = !open;
@@ -97,17 +104,26 @@ function sync() {
   else if (!active) void load();
 }
 
-export function setMenu(url) {
-  if (source !== url || ownerHash !== location.hash) release();
-  source = url;
+export function setMenu(url, fileNames=[]) {
+  if (ownerHash !== location.hash) release();
+  if (fileNames.length!==names.length || fileNames.some((name,i)=>name!==names[i])) {
+    names=fileNames;
+    fileSelect.replaceChildren(...names.map((name,i)=>new Option((i+1)+' / '+names.length+'　'+name,String(i))));
+  }
+  groupURL=url;
   ownerHash = location.hash;
-  byId('menu').hidden = !url;
+  byId('menu').hidden = !names.length;
+  byId('menu-file-label').hidden = names.length<2;
   sync();
 }
 
 toggle.onclick = () => {
   if (!panel.hidden) { history.back(); return; }
-  history.pushState({...history.state,menuFor:location.hash},'',location.href);
+  history.pushState({...history.state,menuFor:location.hash,menuFile:0},'',location.href);
+  sync();
+};
+fileSelect.onchange=()=>{
+  history.replaceState({...history.state,menuFile:fileSelect.selectedIndex},'',location.href);
   sync();
 };
 window.addEventListener('popstate',sync);
