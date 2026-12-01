@@ -1,5 +1,5 @@
 import {summarizeGroup,splitOrderedItem} from './order-summary.js';
-import {setMenu} from './menu-preview.js?v=menus1';
+import {setMenu} from './menu-preview.js?v=menu-list2';
 import {parseOrder,formatOrder} from './paste-order.js?v=unit-price1';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
