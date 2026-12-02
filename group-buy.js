@@ -53,30 +53,30 @@ function getDeadline(form) {
   const f=form.elements;
   return f.endDate.value ? Date.parse(f.endDate.value+'T'+f.endHour.value+':'+f.endMinute.value+':00+08:00')/1000 : null;
 }
-function summaryLines(group) {
-  return summarizeGroup(group).rows.map(row=>
-    row.name+' × '+row.count+'　'+formatMoney.format(row.amount)+' 元');
-}
 const formatMoney = new Intl.NumberFormat('zh-TW');
-function showReceipt(group,summary) {
-  $('receipt-title').textContent=group.title;
+function summaryRow(row) {
+  return [row.name+' × '+row.count, formatMoney.format(row.amount)+' 元'];
+}
+function summaryTotal(summary) {
+  return summary.count+' 件 · 共 '+formatMoney.format(summary.amount)+' 元';
+}
+function formatSummary(summary) {
+  return [...summary.rows.map(row=>summaryRow(row).join('　')),summaryTotal(summary)].join('\n');
+}
+function showReceipt(summary) {
   const rows=summary.rows.map(item=>{
-    const tr=document.createElement('tr');
-    const name=node('th',item.name);
-    name.scope='row';
-    tr.append(name,node('td','$'+formatMoney.format(item.amount)),
-      node('td',String(item.count)));
-    return tr;
+    const [label,amount]=summaryRow(item);
+    const line=document.createElement('li');
+    line.append(node('span',label),'　',node('strong',amount));
+    return line;
   });
-  if(!rows.length){
-    const tr=document.createElement('tr'),cell=node('td','目前沒有接龍。');
-    cell.colSpan=3;cell.className='empty';tr.append(cell);rows.push(tr);
-  }
+  if(!rows.length) rows.push(node('li','目前沒有接龍。'));
   $('receipt-lines').replaceChildren(...rows);
-  $('receipt-total').textContent='$'+formatMoney.format(summary.amount);
+  $('receipt-total').textContent=summaryTotal(summary);
 }
 function setResults(summary) {
   summaryMode=summary;
+  $('stats').hidden=summary;
   $('summary').hidden=!summary;$('chain').hidden=summary;
   $('chain-tab').setAttribute('aria-pressed',String(!summary));
   $('summary-tab').setAttribute('aria-pressed',String(summary));
@@ -210,12 +210,8 @@ function exportCsv(group) {
   rows.push([],['品項整理','','數量','小計'],...summary.rows.map(r=>['',r.name,r.count,r.amount]),['合計','',summary.count,summary.amount]);
   download(safeName(group.title)+'_'+today()+'.csv','text/csv;charset=utf-8','﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'));
 }
-// The notes already sit at the top of the page, so the chain leaves them out.
-function headingText(group){
-  return [group.title,...group.items.filter(i=>!i.inactive).map(p=>p.name+' $'+p.price),'=================='].filter(Boolean).join('\n');
-}
 function formatChain(group) {
-  return [headingText(group),...group.entries.map(e=>entryText(group,e))].join('\n\n');
+  return group.entries.map(e=>entryText(group,e)).join('\n\n');
 }
 let editingEntry=null,editingGroup=false;
 function showCatalog(group,values=[]) {
@@ -306,9 +302,9 @@ function showGroup(group,first) {
   resultSnapshot=snapshot;
   const summary=summarizeGroup(group);
   const paid=group.entries.filter(e=>e.paid).length,picked=group.entries.filter(e=>e.picked).length;
-  $('stats').textContent=group.entries.length+' 筆接龍 · '+summary.count+' 件 · 共 '+formatMoney.format(summary.amount)+' 元'
+  $('stats').textContent=group.entries.length+' 筆接龍 · '+summaryTotal(summary)
     +(group.entries.length?' · 已付款 '+paid+'/'+group.entries.length+' · 已取貨 '+picked+'/'+group.entries.length:'');
-  showReceipt(group,summary);
+  showReceipt(summary);
   $('chain').replaceChildren(...group.entries.map(e=>{
     const row=node('div',''),link=node('a','修改');
     row.className='entry';link.dataset.edit='';link.href='#'+group.id+'/entry/'+e.id;
@@ -649,7 +645,8 @@ $('backup').onclick=async e=>{
   } catch(error){notice(error.message);} finally{button.disabled=false;}
 };
 $('copy').onclick=async()=>{
-  const text=summaryMode?[current.title,...summaryLines(current),$('stats').textContent].join('\n'):formatChain(current);
+  const text=summaryMode?formatSummary(summarizeGroup(current)):formatChain(current);
+  if(!text){notice('目前沒有可複製的接龍');return;}
   try {
     await navigator.clipboard.writeText(text);
     const button=$('copy');button.textContent='已複製';
@@ -659,8 +656,8 @@ $('copy').onclick=async()=>{
   catch {
     const copy=document.createElement('textarea');
     copy.readOnly=true;copy.value=text;
-    copy.setAttribute('aria-label','接龍文字');$('results').append(copy);
-    copy.focus();copy.select();notice('已選取接龍文字，請按複製');
+    copy.setAttribute('aria-label',summaryMode?'品項整理文字':'接龍文字');$('results').append(copy);
+    copy.focus();copy.select();notice('已選取文字，請按複製');
     copy.addEventListener('blur',()=>copy.remove(),{once:true});
   }
 };
