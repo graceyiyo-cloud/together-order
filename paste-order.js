@@ -44,8 +44,8 @@ export function parseOrder(text) {
   if (stated !== undefined && stated !== total) throw Error('品項合計 $'+amountFormat.format(total)+'，與貼上的總金額 $'+amountFormat.format(stated)+' 不符');
   return {name,items,total};
 }
-export function formatOrder(order) {
-  const lines=order.items.map(item=>{
+export function formatOrderItems(items) {
+  return items.map(item=>{
     const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
     const unit=item.price/quantity;
     // Preserve a legacy line subtotal if there is no whole-dollar unit price
@@ -53,5 +53,7 @@ export function formatOrder(order) {
     if (!Number.isInteger(unit) || quantity>999) return item.name+' $'+amountFormat.format(item.price);
     return name+'$'+amountFormat.format(unit)+' * '+quantity;
   });
-  return [order.name,...lines,'總金額 $'+amountFormat.format(order.total)].join('\n');
+}
+export function formatOrder(order) {
+  return [order.name,...formatOrderItems(order.items),'總金額 $'+amountFormat.format(order.total)].join('\n');
 }

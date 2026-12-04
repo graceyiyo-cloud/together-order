@@ -1,6 +1,6 @@
 import {summarizeGroup,splitOrderedItem} from './order-summary.js';
 import {setMenu} from './menu-preview.js?v=menu-list2';
-import {parseOrder,formatOrder} from './paste-order.js?v=unit-price1';
+import {parseOrder,formatOrder,formatOrderItems} from './paste-order.js?v=completed-entries1';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
   ? 'https://yi-qi-dian-can.graceyiyo.chatgpt.site/api/groups' : '/api/groups';
@@ -172,19 +172,56 @@ const myName=()=>localStorage.getItem('group-buy-name')?.trim() || '';
 function markButton(group,e,field,label) {
   const button=node('button',label);
   button.type='button';button.className='mark';
+  button.id=field+'-'+e.id;
   button.setAttribute('aria-pressed',String(!!e[field]));
   button.setAttribute('aria-label',label+'：'+e.name);
   button.onclick=async()=>{
+    if(button.getAttribute('aria-disabled')==='true')return;
     const token=generation,value=!e[field];
-    button.disabled=true;
+    button.setAttribute('aria-disabled','true');
     try {
       await request(api,{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({action:'mark',group:group.id,id:e.id,field,value})});
       if(token!==generation)return;
       e[field]=value;button.setAttribute('aria-pressed',String(value));
       await refresh();
-    } catch(error){if(token===generation)notice(error.message);} finally{button.disabled=false;}
+    } catch(error){if(token===generation)notice(error.message);} finally{button.removeAttribute('aria-disabled');}
   };
   return button;
+}
+function renderEntry(group,entry,mine,expanded) {
+  const row=node('div','');
+  row.className=mine?'entry mine':'entry';
+  row.id='entry-'+entry.id;
+  const order=entryOrder(group,entry);
+  const completed=entry.paid && entry.picked;
+  const text=node('pre',completed?formatOrderItems(order.items).join('\n'):formatOrder(order));
+  let body=row, name=text;
+  if(completed){
+    const details=document.createElement('details');
+    details.open=expanded;
+    const header=document.createElement('summary');
+    header.id='summary-'+entry.id;
+    name=node('strong',entry.name);
+    header.append(name,node('small','已付款・已取貨'),node('span','$'+formatMoney.format(order.total)));
+    body=node('div','');
+    body.className='entry-body';
+    details.append(header,body);
+    row.append(details);
+  }
+  if(mine){
+    const tag=node('span','我的');tag.className='mine-tag';name.prepend(tag);
+  }
+  body.append(text);
+  if(group.state==='open'){
+    const link=node('a','修改');
+    link.id='edit-'+entry.id;link.dataset.edit='';link.href='#'+group.id+'/entry/'+entry.id;
+    link.setAttribute('aria-label','修改 '+entry.name+' 的接龍');
+    body.append(link);
+  }
+  const marks=node('div','');marks.className='marks';
+  marks.append(markButton(group,entry,'paid','已付款'),markButton(group,entry,'picked','已取貨'));
+  body.append(marks);
+  return row;
 }
 function csvCell(value) {
   const text=String(value ?? '');
@@ -305,21 +342,17 @@ function showGroup(group,first) {
   $('stats').textContent=group.entries.length+' 筆接龍 · '+summaryTotal(summary)
     +(group.entries.length?' · 已付款 '+paid+'/'+group.entries.length+' · 已取貨 '+picked+'/'+group.entries.length:'');
   showReceipt(summary);
-  $('chain').replaceChildren(...group.entries.map(e=>{
-    const row=node('div',''),link=node('a','修改');
-    row.className='entry';link.dataset.edit='';link.href='#'+group.id+'/entry/'+e.id;
-    link.setAttribute('aria-label','修改 '+e.name+' 的接龍');
-    const text=node('pre',entryText(group,e));
-    if(me && e.name===me){
-      row.classList.add('mine');
-      const tag=node('span','我的');tag.className='mine-tag';
-      text.prepend(tag);
-    }
-    const marks=node('div','');marks.className='marks';
-    marks.append(markButton(group,e,'paid','已付款'),markButton(group,e,'picked','已取貨'));
-    row.append(text);if(open)row.append(link);row.append(marks);return row;
-  }));
-  if(!group.entries.length)$('chain').textContent='目前沒有接龍。';
+  const chain=$('chain');
+  const expanded=first ? new Set() : new Set([...chain.querySelectorAll('details[open]')].map(el=>el.parentElement.id));
+  const focused=document.activeElement;
+  const focusedRow=focused.closest('.entry');
+  chain.replaceChildren(...group.entries.map(e=>renderEntry(group,e,e.name===me,expanded.has('entry-'+e.id))));
+  if(!group.entries.length)chain.textContent='目前沒有接龍。';
+  if(!first && focusedRow){
+    const row=$(focusedRow.id);
+    const target=row?.querySelector('details:not([open]) > summary') || $(focused.id) || row?.querySelector('.mark');
+    target?.focus({preventScroll:true});
+  }
 }
 $('choices').oninput=totals;
 function showLoadError(error) {
