@@ -14,7 +14,7 @@ function dateLabel(seconds) {
   return (Number(p.year)-1911)+'/'+p.month+'/'+p.day+'（'+p.weekday.replace('週','')+'） '+p.hour+'：'+p.minute;
 }
 function roundInfo(group) {
-  const status=node('span',{open:'收單中',closed:'已截單',history:'已歸檔'}[group.state]);
+  const status=node('span',{open:'開團中',closed:'已截單',history:'已歸檔'}[group.state]);
   status.className='state '+group.state;
   const end=group.deadline ?? group.closedAt;
   const due=node('span',end ? (group.deadline?'截止 ':'截單 ')+dateLabel(end) : '未設截止時間');
