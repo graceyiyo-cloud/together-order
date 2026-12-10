@@ -47,6 +47,7 @@ export function parseOrder(text) {
 export function formatOrderItems(items) {
   return items.map(item=>{
     const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
+    if (item.price==null) return name+' × '+quantity+'（單價待定）';
     const unit=item.price/quantity;
     // Preserve a legacy line subtotal if there is no whole-dollar unit price
     // or its quantity exceeds the paste form's multiplier range.
@@ -55,5 +56,6 @@ export function formatOrderItems(items) {
   });
 }
 export function formatOrder(order) {
-  return [order.name,...formatOrderItems(order.items),'總金額 $'+amountFormat.format(order.total)].join('\n');
+  const total=order.total==null ? '總金額待定' : '總金額 $'+amountFormat.format(order.total);
+  return [order.name,...formatOrderItems(order.items),total].join('\n');
 }

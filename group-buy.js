@@ -1,6 +1,6 @@
-import {summarizeGroup,splitOrderedItem} from './order-summary.js';
+import {catalogOrder,summarizeGroup,splitOrderedItem} from './order-summary.js?v=optional-price1';
 import {setMenu} from './menu-preview.js?v=menu-list2';
-import {parseOrder,formatOrder,formatOrderItems} from './paste-order.js?v=completed-entries1';
+import {parseOrder,formatOrder,formatOrderItems} from './paste-order.js?v=optional-price1';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
   ? 'https://yi-qi-dian-can.graceyiyo.chatgpt.site/api/groups' : '/api/groups';
@@ -55,10 +55,10 @@ function getDeadline(form) {
 }
 const formatMoney = new Intl.NumberFormat('zh-TW');
 function summaryRow(row) {
-  return [row.name+' × '+row.count, formatMoney.format(row.amount)+' 元'];
+  return [row.name+' × '+row.count, row.amount==null?'金額待定':formatMoney.format(row.amount)+' 元'];
 }
 function summaryTotal(summary) {
-  return summary.count+' 件 · 共 '+formatMoney.format(summary.amount)+' 元';
+  return summary.count+' 件 · '+(summary.amount==null?'總金額待定':'共 '+formatMoney.format(summary.amount)+' 元');
 }
 function formatSummary(summary) {
   return [...summary.rows.map(row=>summaryRow(row).join('　')),summaryTotal(summary)].join('\n');
@@ -153,19 +153,15 @@ function addProduct(item,slot) {
   const remove=node('button','移除');
   remove.type='button';
   remove.onclick=()=>{row.remove(); if(!$('products').children.length)addProduct();};
-  row.append(field('品名',{name:'product',maxLength:80}),field('單價（元）',{name:'price',type:'number',min:'0',max:'99999',step:'1'}),remove);
-  if(item){row.querySelector('[name=product]').value=item.name;row.querySelector('[name=price]').value=item.price;}
+  row.append(field('品名',{name:'product',maxLength:80}),field('單價（元）',{name:'price',type:'number',min:'0',max:'99999',step:'1',placeholder:'選填'}),remove);
+  if(item){row.querySelector('[name=product]').value=item.name;row.querySelector('[name=price]').value=item.price ?? '';}
   $('products').append(row);
 }
 $('add').onclick=()=>{if($('products').children.length<60)addProduct();};
 // Both kinds of entry share the pasted format, so a copied chain can be pasted back in.
 function entryOrder(group,e) {
   if(e.pasted)return e.pasted;
-  const items=group.items.flatMap((item,i)=>{
-    const q=e.quantities[i];
-    return q?[{name:item.name,quantity:q,price:q*item.price}]:[];
-  });
-  return {name:e.name,items,total:items.reduce((sum,item)=>sum+item.price,0)};
+  return {name:e.name,...catalogOrder(group.items,e.quantities)};
 }
 const entryText=(group,e)=>formatOrder(entryOrder(group,e));
 const myName=()=>localStorage.getItem('group-buy-name')?.trim() || '';
@@ -202,7 +198,7 @@ function renderEntry(group,entry,mine,expanded) {
     const header=document.createElement('summary');
     header.id='summary-'+entry.id;
     name=node('strong',entry.name);
-    header.append(name,node('small','已付款・已取貨'),node('span','$'+formatMoney.format(order.total)));
+    header.append(name,node('small','已付款・已取貨'),node('span',order.total==null?'金額待定':'$'+formatMoney.format(order.total)));
     body=node('div','');
     body.className='entry-body';
     details.append(header,body);
@@ -240,11 +236,11 @@ function exportCsv(group) {
   for(const e of group.entries){
     for(const item of entryOrder(group,e).items){
       const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
-      rows.push([e.name,name,quantity,item.price,e.paid?'是':'',e.picked?'是':'']);
+      rows.push([e.name,name,quantity,item.price ?? '待定',e.paid?'是':'',e.picked?'是':'']);
     }
   }
   const summary=summarizeGroup(group);
-  rows.push([],['品項整理','','數量','小計'],...summary.rows.map(r=>['',r.name,r.count,r.amount]),['合計','',summary.count,summary.amount]);
+  rows.push([],['品項整理','','數量','小計'],...summary.rows.map(r=>['',r.name,r.count,r.amount ?? '待定']),['合計','',summary.count,summary.amount ?? '待定']);
   download(safeName(group.title)+'_'+today()+'.csv','text/csv;charset=utf-8','﻿'+rows.map(r=>r.map(csvCell).join(',')).join('\r\n'));
 }
 function formatChain(group) {
@@ -260,7 +256,8 @@ function showCatalog(group,values=[]) {
     row.hidden=!!p.inactive && !original;
     const label=node('label',p.name);
     label.htmlFor='quantity-'+i;
-    label.append(node('small',p.price+' 元'+(p.inactive?' · 已移除':'')));
+    const priceLabel=p.price==null?'單價待定':p.price+' 元';
+    label.append(node('small',priceLabel+(p.inactive?' · 已移除':'')));
     const stepper=node('div','');
     stepper.className='stepper';
     const input=Object.assign(document.createElement('input'),{
@@ -268,7 +265,7 @@ function showCatalog(group,values=[]) {
       inputMode:'numeric',autocomplete:'off',value:original ? String(original) : ''
     });
     input.dataset.limit=String(limit);
-    input.setAttribute('aria-label',p.name+' · '+p.price+' 元');
+    input.setAttribute('aria-label',p.name+' · '+priceLabel);
     const stepButton=(delta,mark,action)=>{
       const button=node('button',mark);
       button.type='button';
@@ -295,7 +292,8 @@ function totals() {
     input.setCustomValidity(value>limit?'此品項最多可填 '+limit+' 份':'');
     return value;
   });
-  $('subtotal').textContent=quantities.reduce((sum,q,i)=>sum+q*current.items[i].price,0)+' 元';
+  const {total}=catalogOrder(current.items,quantities);
+  $('subtotal').textContent=total==null?'待定':total+' 元';
   return quantities;
 }
 function showGroup(group,first) {
@@ -542,8 +540,11 @@ $('create-form').onsubmit=async event=>{
   const data=new FormData(form);data.set('deadline',getDeadline(form) ?? '');
   for(const file of pendingMenus)data.append('menuFiles',file);
   const rows=[...$('products').children].filter(row=>row.querySelector('[name=product]').value.trim() || row.querySelector('[name=price]').value);
-  if(rows.some(row=>!row.querySelector('[name=product]').value.trim() || row.querySelector('[name=price]').value==='')){notice('預設品項請同時填入品名和單價');return;}
-  const items=rows.map(row=>({name:row.querySelector('[name=product]').value.trim(),price:Number(row.querySelector('[name=price]').value)}));
+  if(rows.some(row=>!row.querySelector('[name=product]').value.trim())){notice('請填寫預設品項的品名');return;}
+  const items=rows.map(row=>{
+    const input=row.querySelector('[name=price]');
+    return {name:row.querySelector('[name=product]').value.trim(),price:input.value===''?null:input.valueAsNumber};
+  });
   if(editingGroup) {
     data.set('id',current.id); data.set('revision',current.revision);
     data.set('slots',JSON.stringify(rows.map(row=>row.dataset.slot===undefined?null:Number(row.dataset.slot))));
