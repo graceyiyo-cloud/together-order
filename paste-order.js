@@ -47,12 +47,13 @@ export function parseOrder(text) {
 export function formatOrderItems(items) {
   return items.map(item=>{
     const {name,quantity}=item.quantity===undefined ? splitOrderedItem(item.name) : item;
-    if (item.price==null) return name+' × '+quantity+'（單價待定）';
+    const quantityText=' * '+quantity;
+    if (item.price==null) return name+quantityText+'（單價待定）';
     const unit=item.price/quantity;
     // Preserve a legacy line subtotal if there is no whole-dollar unit price
     // or its quantity exceeds the paste form's multiplier range.
     if (!Number.isInteger(unit) || quantity>999) return item.name+' $'+amountFormat.format(item.price);
-    return name+'$'+amountFormat.format(unit)+' * '+quantity;
+    return name+'$'+amountFormat.format(unit)+quantityText;
   });
 }
 export function formatOrder(order) {

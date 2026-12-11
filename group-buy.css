@@ -74,6 +74,7 @@ header { display:flex; align-items:center; justify-content:space-between; paddin
 .menu-pages { justify-content:center; margin-top:10px; }
 .menu-page,#stats,#preview,small { color:var(--muted); font-size:12px; }
 #menu-toggle[aria-expanded="true"]::before { transform: rotate(180deg); }
+#detail.readonly { max-width:640px; margin-inline:auto; }
 #detail.editing .cols,#detail.readonly .cols { display:block; }
 #detail.editing .cols,#create,#restart-page { max-width:640px; }
 .cols { display:grid; grid-template-columns:minmax(260px,.92fr) minmax(0,1.24fr); align-items:start; gap:12px; margin-top:13px; }

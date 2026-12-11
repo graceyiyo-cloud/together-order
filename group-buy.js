@@ -1,6 +1,6 @@
 import {catalogOrder,summarizeGroup,splitOrderedItem} from './order-summary.js?v=optional-price1';
 import {setMenu} from './menu-preview.js?v=menu-list2';
-import {parseOrder,formatOrder,formatOrderItems} from './paste-order.js?v=optional-price1';
+import {parseOrder,formatOrder,formatOrderItems} from './paste-order.js?v=quantity-format2';
 const $ = id => document.getElementById(id);
 const api = location.hostname === 'graceyiyo-cloud.github.io'
   ? 'https://yi-qi-dian-can.graceyiyo.chatgpt.site/api/groups' : '/api/groups';
